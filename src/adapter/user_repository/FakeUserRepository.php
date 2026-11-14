@@ -4,6 +4,8 @@ namespace src\adapter\user_repository;
 
 use src\entity\User;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class FakeUserRepository implements UserRepositoryInterface
 {
     private array $users;

@@ -10,7 +10,9 @@ use src\entity\UserRole;
 use src\entity\User;
 use src\entity\Promotion;
 
-class PromotionTest extends TestCase
+require_once __DIR__ . "/../../vendor/autoload.php";
+
+class BroadcastingTest extends TestCase
 {
     private FakeMessageGateway $message_gateway;
     private FakePromotionRepository $promotion_repo;
@@ -29,14 +31,30 @@ class PromotionTest extends TestCase
         $this->session->setCurrentUser(new User("achilles", "Password123")->withRole(UserRole::Admin));
     }
 
-    public function testWhenYouHaveASendableMessage_SendingItShouldSendTheMessageToTheUser()
+    public function testWhenNoPromotionIsSetup_ShouldNotHaveSendableMessage(): void
+    {
+        $this->assertSame(0, $this->message_gateway->count_message());
+    }
+
+    public function testWhenYouHaveASendableMessage_SendingItShouldSendTheMessageToTheUser(): void
     {
         $this->_service->addPromotion(
-            new Promotion(1, "diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days")))
+            new Promotion("diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days"))),
+            "diskon 50%"
         );
 
         $this->_service->sendMessage();
 
         $this->assertSame(0, $this->message_gateway->count_message());
+    }
+
+    public function testWhenAPromotionIsSetup_ShouldHaveSendableMessage(): void
+    {
+        $this->_service->addPromotion(
+            new Promotion("diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days"))),
+            "diskon 50%"
+        );
+
+        $this->assertSame(1, $this->message_gateway->count_message());
     }
 }

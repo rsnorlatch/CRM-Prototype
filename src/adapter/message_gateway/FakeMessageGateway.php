@@ -4,6 +4,8 @@ namespace src\adapter\message_gateway;
 
 use src\entity\BroadcastMessage;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class FakeMessageGateway
 {
     private array $message_queue = [];

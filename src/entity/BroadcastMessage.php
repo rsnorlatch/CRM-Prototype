@@ -4,6 +4,8 @@ namespace src\entity;
 
 use DateTime;
 
+require_once __DIR__ . "/../../vendor/autoload.php";
+
 class BroadcastMessage
 {
     public int $id;

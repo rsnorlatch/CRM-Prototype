@@ -9,6 +9,8 @@ use src\entity\FeedbackType;
 use src\entity\User;
 use src\service\FeedbackService;
 
+require_once __DIR__ . "/../../vendor/autoload.php";
+
 class FeedbackServiceTest extends TestCase
 {
     private FakeFeedbackRepository $feedback;
@@ -24,21 +26,21 @@ class FeedbackServiceTest extends TestCase
         $this->session->setCurrentUser(new User("user1", "password123"));
     }
 
-    public function testWhenNoFeedbackIsProvided_ShouldHaveEmptyFeedback()
+    public function testWhenNoFeedbackIsProvided_ShouldHaveEmptyFeedback(): void
     {
         $this->assertEmpty($this->feedback->getAll());
     }
 
-    public function testWhenFeedbackIsProvided_ShouldNotHaveEmptyFeedback()
+    public function testWhenFeedbackIsProvided_ShouldNotHaveEmptyFeedback(): void
     {
         $this->service->addFeedback(new Feedback("feedback", FeedbackType::Complaint));
 
         $this->assertNotEmpty($this->feedback->getAll());
     }
 
-    public function testWhenMarkingAFeedbackAsResolved_ThatFeedbackShouldHaveResolvedType()
+    public function testWhenMarkingAFeedbackAsResolved_ThatFeedbackShouldHaveResolvedType(): void
     {
-        $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withid(1));
+        $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withId(1));
 
         $this->service->markFeedbackAsResolved(1);
 
@@ -47,7 +49,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame(FeedbackStatus::Resolved, $current_feedback->status);
     }
 
-    public function testWhenMarkingAFeedbackAsProcessed_ThatFeedbackShouldHaveProcessedType()
+    public function testWhenMarkingAFeedbackAsProcessed_ThatFeedbackShouldHaveProcessedType(): void
     {
         $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withid(1));
 
@@ -58,7 +60,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame(FeedbackStatus::Processed, $current_feedback->status);
     }
 
-    public function testWhenUserIsNotLoggedIn_ShouldNotBeAbleToMarkAFeedbackAsResolved()
+    public function testWhenUserIsNotLoggedIn_ShouldNotBeAbleToMarkAFeedbackAsResolved(): void
     {
         $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withId(1));
         $this->session->logout();
@@ -70,7 +72,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame(FeedbackStatus::Pending, $current_feedback->status);
     }
 
-    public function testWhenUserIsNotLoggedInAndTryToSetPIC_ShouldNotSetPIC()
+    public function testWhenUserIsNotLoggedInAndTryToSetPIC_ShouldNotSetPIC(): void
     {
         $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withId(1));
 
@@ -83,7 +85,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame(null, $current_feedback->person_in_charge);
     }
 
-    public function testWhenUserIsLoggedInAndTryToSetPIC_SHoudlSetPIC()
+    public function testWhenUserIsLoggedInAndTryToSetPIC_SHoudlSetPIC(): void
     {
         $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint)->withId(1));
 
@@ -94,7 +96,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame("idk someone", $current_feedback->person_in_charge);
     }
 
-    public function testWhenUserIsNotLoggedInAndTryToViewFeedback_ShouldNotProvideFeedback()
+    public function testWhenUserIsNotLoggedInAndTryToViewFeedback_ShouldNotProvideFeedback(): void
     {
         $this->service->addFeedback(new Feedback("feedback1", FeedbackType::Complaint));
 
@@ -105,7 +107,7 @@ class FeedbackServiceTest extends TestCase
         $this->assertSame([], $feedbacks);
     }
 
-    public function testWhenUserIsLoggedInAndTryToViewFeedback_ShouldProvideFeedback()
+    public function testWhenUserIsLoggedInAndTryToViewFeedback_ShouldProvideFeedback(): void
     {
         $feedback = new Feedback("feedback1", FeedbackType::Complaint);
         $this->service->addFeedback($feedback);

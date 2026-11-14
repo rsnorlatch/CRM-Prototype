@@ -10,7 +10,9 @@ use src\adapter\user_session\FakeUserSession;
 use src\entity\User;
 use src\entity\UserRole;
 
-class BroadcastingTest extends TestCase
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
+class PromotionCreationTest extends TestCase
 {
     private FakeMessageGateway $message_gateway;
     private FakePromotionRepository $promotion_repo;
@@ -29,40 +31,38 @@ class BroadcastingTest extends TestCase
         $this->session->setCurrentUser(new User("achilles", "Password123")->withRole(UserRole::Admin));
     }
 
-    public function testWhenNoPromotionIsSetup_ShouldNotHaveSendableMessage()
-    {
-        $this->assertSame(0, $this->message_gateway->count_message());
-    }
-
-    public function testWhenAPromotionIsSetup_ShouldHaveSendableMessage()
-    {
-        $this->_service->addPromotion(
-            new Promotion(1, "diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days")))
-        );
-
-        $this->assertSame(1, $this->message_gateway->count_message());
-    }
-
-    public function testWhenUserIsNotLoggedIn_ShouldNotBeAbleToCreatePromotion()
+    public function testWhenUserIsNotLoggedIn_ShouldNotBeAbleToCreatePromotion(): void
     {
         $this->session->logout();
 
         $this->_service->addPromotion(
-            new Promotion(1, "diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days")))
+            new Promotion("diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days"))),
+            "diskon 50%"
         );
 
-        $this->assertSame(0, $this->message_gateway->count_message());
+        $this->assertCount(0, $this->promotion_repo->getAll());
     }
 
-    public function testWhenUserIsNotAdmin_ShoudlNotBeAbleToCreatePromotion()
+    public function testWhenUserIsNotAdmin_ShoudlNotBeAbleToCreatePromotion(): void
     {
         $this->session->logout();
         $this->session->setCurrentUser(new User("tortoise", "Password123")->withRole(UserRole::Cashier));
 
         $this->_service->addPromotion(
-            new Promotion(1, "diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days")))
+            new Promotion("diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days"))),
+            "diskon 50%"
         );
 
-        $this->assertSame(0, $this->message_gateway->count_message());
+        $this->assertCount(0, $this->promotion_repo->getAll());
+    }
+
+    public function testWhenLoggingInAsAnAdminAndThenCreateAPromotion_ShouldCreateAPromotion(): void
+    {
+        $this->_service->addPromotion(
+            new Promotion("diskon 50%", new DateTime(), new DateTime()->add(DateInterval::createFromDateString("7 days"))),
+            "diskon 50%"
+        );
+
+        $this->assertCount(1, $this->promotion_repo->getAll());
     }
 }

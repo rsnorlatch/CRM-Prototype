@@ -5,6 +5,8 @@ use src\adapter\user_repository\FakeUserRepository;
 use src\adapter\user_session\FakeUserSession;
 use src\service\AuthService;
 
+require_once __DIR__ . "/../../vendor/autoload.php";
+
 final class RegisterTest extends TestCase
 {
     private FakeUserRepository $user_repo;
@@ -20,21 +22,21 @@ final class RegisterTest extends TestCase
         $this->service = new AuthService($this->user_repo, $this->session);
     }
 
-    public function testWhenProvidingEmptyString_ShouldNotCreateAccount()
+    public function testWhenProvidingEmptyString_ShouldNotCreateAccount(): void
     {
         $this->service->register("", "", "");
 
         $this->assertEmpty($this->user_repo->getAll());
     }
 
-    public function testWhenProvidingData_ShouldCreateAccount()
+    public function testWhenProvidingData_ShouldCreateAccount(): void
     {
         $this->service->register("ftom", "phigros", "phigros");
 
         $this->assertNotEmpty($this->user_repo->getAll());
     }
 
-    public function testWhenPasswordDoNotMatch_ShouldNotCreateAccount()
+    public function testWhenPasswordDoNotMatch_ShouldNotCreateAccount(): void
     {
         $this->service->register("ftom", "phigros", "lanota");
 

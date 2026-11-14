@@ -7,6 +7,8 @@ use mysqli;
 use src\entity\User;
 use src\entity\UserRole;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class MysqlUserRepository implements UserRepositoryInterface
 {
     private mysqli $_db;

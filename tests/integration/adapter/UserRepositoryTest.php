@@ -4,6 +4,8 @@ use PHPUnit\Framework\TestCase;
 use src\adapter\user_repository\MysqlUserRepository;
 use src\entity\User;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class UserRepositoryTest extends TestCase
 {
     private mysqli $db;

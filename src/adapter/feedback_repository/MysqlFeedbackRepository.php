@@ -11,6 +11,8 @@ use src\entity\FeedbackCategory;
 use src\entity\FeedbackStatus;
 use src\entity\FeedbackType;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class MysqlFeedbackRepository implements FeedbackRepositoryInterface
 {
     private mysqli $_db;

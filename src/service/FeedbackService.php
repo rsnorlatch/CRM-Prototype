@@ -7,6 +7,8 @@ use src\adapter\user_session\UserSessionInterface;
 use src\entity\Feedback;
 use src\entity\FeedbackStatus;
 
+require_once __DIR__ . "/../../vendor/autoload.php";
+
 class FeedbackService
 {
     private FeedbackRepositoryInterface $feedback;

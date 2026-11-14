@@ -4,6 +4,8 @@ namespace src\adapter\feedback_repository;
 
 use src\entity\Feedback;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class FakeFeedbackRepository implements FeedbackRepositoryInterface {
     private array $feedbacks;
 

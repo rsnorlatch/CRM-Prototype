@@ -6,6 +6,8 @@ use src\adapter\user_repository\UserRepositoryInterface;
 use src\adapter\user_session\UserSessionInterface;
 use src\entity\User;
 
+require_once __DIR__ . "/../../vendor/autoload.php";
+
 class AuthService
 {
     private UserRepositoryInterface $user;

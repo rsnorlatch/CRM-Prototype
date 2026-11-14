@@ -6,6 +6,8 @@ use src\entity\Feedback;
 use src\entity\FeedbackCategory;
 use src\entity\FeedbackType;
 
+require_once __DIR__ . "/../../../vendor/autoload.php";
+
 class FeedbackRepositoryTest extends TestCase
 {
     private mysqli $db;
