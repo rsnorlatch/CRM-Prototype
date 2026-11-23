@@ -429,6 +429,9 @@ grant insert, update, delete on public.menu_items to authenticated;
 grant update (status) on public.preorders to authenticated;
 grant insert, update (pic, status) on public.complaints to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
 
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
