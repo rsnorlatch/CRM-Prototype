@@ -423,6 +423,11 @@ async function loadOrders() {
         save.textContent = 'Simpan status';
         save.addEventListener('click', () => updateOrder(order, select.value, template.value.trim(), save));
         controls.append(selectLabel, templateLabel, save);
+
+        const waLinkContainer = document.createElement('div');
+        waLinkContainer.id = `wa-link-${order.id}`;
+        waLinkContainer.className = 'wa-link-container';
+        controls.append(waLinkContainer);
         article.append(controls);
         return article;
     }));
@@ -433,59 +438,82 @@ async function updateOrder(order, status, templateName, button) {
     const { error } = await supabase.from('preorders').update({ status }).eq('id', order.id);
     button.disabled = false;
     if (error) return message('#orders-feedback', `Status gagal disimpan: ${error.message}`, true);
-    message('#orders-feedback', `Status pesanan ${order.id} tersimpan.`);
+    message('#orders-feedback', 'Status tersimpan. Menyiapkan tautan WhatsApp...');
 
-    let waMessage = "";
-
-    switch (status) {
-        case "pending":
-            waMessage = "pesanan anda sedang menunggu konfirmasi";
-            break;
-
-        case "confirmed":
-            waMessage = "pesanan anda sudah dikonfirmasi";
-            break;
-
-        case "preparing":
-            waMessage = "pesanan anda sedang disiapkan";
-            break;
-
-        case "ready":
-            waMessage = "pesanan anda sudah siap diambil";
-            break;
-
-        case "completed":
-            waMessage = "pesanan anda sudah selesai";
-            break;
-
-        case "cancelled":
-            waMessage = "pesanan anda dibatalkan";
-            break;
-
-        default:
-            waMessage = "";
-            break;
-    }
+    // Fetch fresh order data so the wa.me message reflects the current database state
+    // (the `order` closure object may be stale after previous saves).
+    let freshOrder = order;
     try {
-        console.log('updateOrder: invoking WhatsApp order_status', {
-            order_id: order.id,
-            status,
-            message: waMessage,
+        const { data, error: fetchError } = await supabase
+            .from('preorders')
+            .select('id, profiles(full_name, phone)')
+            .eq('id', order.id)
+            .single();
+        if (!fetchError && data) {
+            freshOrder = data;
+        } else {
+            console.log('updateOrder: failed to fetch fresh order data', fetchError);
+        }
+    } catch (e) {
+        console.log('updateOrder: exception fetching fresh order data', e);
+    }
+    message('#orders-feedback', 'Mengambil data pelanggan...');
+
+    const customer = freshOrder.profiles || {};
+    const customerName = customer.full_name || 'Pelanggan';
+    const customerPhone = customer.phone || '';
+    const statusLabel = statusNames[status] || status;
+
+    const waText = `Halo ${customerName}, pesanan kamu di SUNA (No ${freshOrder.id}) sudah ${statusLabel}.`;
+
+    // Refresh order list first so that fresh wa-link-${order.id} containers exist in the DOM,
+    // then populate the wa.me link container for this order after the refresh.
+    await loadOrders();
+
+    const waContainer = $(`#wa-link-${order.id}`);
+    if (waContainer) {
+        waContainer.replaceChildren();
+        if (!customerPhone) {
+            const notice = document.createElement('span');
+            notice.className = 'muted';
+            notice.textContent = 'Nomor WhatsApp pelanggan tidak tersedia.';
+            waContainer.append(notice);
+            message('#orders-feedback', `Status tersimpan, tetapi nomor WhatsApp pelanggan tidak tersedia.`);
+            return;
+        }
+
+        const link = waLink(customerPhone, waText);
+        console.log('updateOrder: wa.me link for order', { order_id: freshOrder.id, phone: customerPhone, link });
+
+        const actions = document.createElement('div');
+        actions.className = 'wa-link-actions';
+        actions.style.marginTop = '6px';
+
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'button button-dark button-small';
+        open.textContent = 'Buka WhatsApp';
+        open.addEventListener('click', () => {
+            location.href = link;
         });
 
-        const { error: sendError } = await supabase.functions.invoke('whatsapp', {
-            body: { action: 'order_status', order_id: order.id, template_name: waMessage, template_language: 'id' },
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'button button-outline button-small';
+        copy.textContent = 'Salin tautan';
+        copy.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(link);
+                const before = copy.textContent;
+                copy.textContent = 'Disalin';
+                setTimeout(() => { copy.textContent = before; }, 1200);
+            } catch { }
         });
-        if (sendError) {
-            console.log('updateOrder: WhatsApp order_status invoke failed', sendError);
-            message('#orders-feedback', `Status tersimpan, tetapi notifikasi WhatsApp gagal: ${sendError.message}`, true);
-        } else {
-            console.log('updateOrder: WhatsApp order_status sent');
-            message('#orders-feedback', 'Status tersimpan dan notifikasi WhatsApp berhasil dikirim.');
-        }
-        loadOrders();
-    } catch (e) {
-        console.log("something went terribly wrong: " + e);
+
+        actions.append(open, copy);
+        waContainer.append(actions);
+
+        message('#orders-feedback', 'Tautan WhatsApp siap.');
     }
 }
 
