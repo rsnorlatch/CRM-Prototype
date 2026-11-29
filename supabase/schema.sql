@@ -71,6 +71,8 @@ create table if not exists public.broadcast_campaigns (
   template_language text not null default 'id' check (template_language ~ '^[A-Za-z0-9_-]{1,20}$'),
   template_parameters jsonb not null default '[]'::jsonb
     check (jsonb_typeof(template_parameters) = 'array' and jsonb_array_length(template_parameters) <= 10),
+  message text not null default '',
+  scope text not null default 'all_opted_in',
   status text not null default 'queued' check (status in ('queued', 'processing', 'completed')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -248,7 +250,9 @@ $$;
 create or replace function public.create_broadcast_campaign(
   p_template_name text,
   p_template_language text default 'id',
-  p_template_parameters jsonb default '[]'::jsonb
+  p_template_parameters jsonb default '[]'::jsonb,
+  p_message text default '',
+  p_scope text default 'all_opted_in'
 )
 returns uuid
 language plpgsql
@@ -267,6 +271,9 @@ begin
      or jsonb_typeof(p_template_parameters) is distinct from 'array' then
     raise exception 'Template atau parameter tidak valid.';
   end if;
+  if trim(p_message) = '' then
+    raise exception 'Pesan broadcast tidak boleh kosong.';
+  end if;
   if jsonb_array_length(p_template_parameters) > 10
      or exists (
        select 1
@@ -278,9 +285,11 @@ begin
   end if;
 
   insert into public.broadcast_campaigns (
-    created_by, template_name, template_language, template_parameters
+    created_by, template_name, template_language, template_parameters,
+    message, scope
   )
-  values (v_admin_id, p_template_name, p_template_language, p_template_parameters)
+  values (v_admin_id, p_template_name, p_template_language, p_template_parameters,
+          p_message, p_scope)
   returning id into v_campaign_id;
 
   insert into public.broadcast_deliveries (campaign_id, profile_id)
@@ -441,7 +450,7 @@ revoke all on function public.create_broadcast_campaign(text, text, jsonb) from 
 revoke all on function public.claim_broadcast_batch(uuid, integer) from public, anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.create_preorder(jsonb, timestamptz, text) to authenticated;
-grant execute on function public.create_broadcast_campaign(text, text, jsonb) to authenticated;
+grant execute on function public.create_broadcast_campaign(text, text, jsonb, text, text) to authenticated;
 grant execute on function public.claim_broadcast_batch(uuid, integer) to service_role;
 
 -- Optional demo menu; change or delete these examples to match SUNA's real menu.
