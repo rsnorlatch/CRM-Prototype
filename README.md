@@ -9,6 +9,9 @@ Prototipe CRM untuk worksheet P11 SUNA. Aplikasi menggunakan halaman PHP yang su
 - **Katalog menu:** admin dapat melihat, menambah, mengubah, dan menghapus menu.
 - **Keluhan & saran:** pelanggan mengirim masukan, admin menunjuk PIC (termasuk Nopal/Febri) serta memperbarui status.
 - **Pre-order dan status pesanan:** gunakan `index.html#preorder` dan `index.html#orders`.
+- **POV pelanggan:** menu admin (Data Pelanggan, Keluhan & Saran, Broadcast, form katalog) disembunyikan dari pelanggan. Pelanggan mendapat menu **Pesanan Saya** (status + rating) dan **Kirim Masukan** (dengan riwayat masukan sendiri). Admin melihat **Pesanan & Rating**.
+- **Nomor HP khusus WhatsApp:** input `Nomor WhatsApp aktif` dinormalisasi ke `+62...` (menerima `0812…`, `812…`, `+62…`) dan divalidasi sebagai nomor seluler. Pelanggan dapat mengubah nomornya sendiri di dashboard. Logika bersama ada di `src/assets/js/phone.js`.
+- **Rating pelayanan:** pelanggan memberi 1–5 bintang + komentar opsional pada pesanan berstatus *Selesai* (satu rating per pesanan). Admin melihat rating per pesanan dan rata-rata keseluruhan.
 - **Broadcast promosi:** tersedia di `index.html#broadcast`; pesan hanya dikirim kepada pelanggan yang menyetujui promo.
 
 ## Menyiapkan Supabase
@@ -24,7 +27,7 @@ Prototipe CRM untuk worksheet P11 SUNA. Aplikasi menggunakan halaman PHP yang su
    ```
 
 4. Di pengaturan Auth Supabase, gunakan konfirmasi email untuk akun jika diinginkan. Jika konfirmasi email aktif, buka tautan email sebelum masuk.
-5. Untuk perubahan SQL yang dijalankan sebelumnya, jalankan kembali `supabase/schema.sql`; perubahan kolom dan kebijakan baru memakai `IF NOT EXISTS` dan penyesuaian constraint yang dapat diulang. Perubahan data lama yang gagal memenuhi format nomor WhatsApp perlu diperbaiki terlebih dahulu.
+5. **Jalankan ulang `supabase/schema.sql`** agar tabel `service_ratings` (rating) dan perbaikan RLS tabel `complaints` ikut dibuat. Untuk perubahan SQL yang dijalankan sebelumnya, jalankan kembali `supabase/schema.sql`; perubahan kolom dan kebijakan baru memakai `IF NOT EXISTS` dan penyesuaian constraint yang dapat diulang. Perubahan data lama yang gagal memenuhi format nomor WhatsApp perlu diperbaiki terlebih dahulu.
 
 ## Menjalankan website
 

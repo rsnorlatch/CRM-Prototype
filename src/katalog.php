@@ -8,6 +8,7 @@ $currentPage = 'catalog';
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Katalog Menu - SUNA CRM</title>
     <link rel="stylesheet" href="assets/css/pelanggan.css">
+    <script type="module" src="assets/js/navigation-hydration.js"></script>
     <script type="module" src="assets/js/crm.js"></script>
 </head>
 <body data-page="catalog">

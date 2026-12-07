@@ -6,28 +6,31 @@
     <meta name="theme-color" content="#2457ff">
     <title>SUNA — Hub Pelanggan</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="src/assets/css/navigation.css">
+    <script type="module" src="src/assets/js/navigation-hydration.js"></script>
   </head>
   <body>
-    <header class="topbar">
+    <aside class="sidebar">
       <a class="brand" href="#" aria-label="SUNA beranda">
         <img class="brand-logo" src="src/assets/images/logo-suna.png" alt="">
         <span>SUNA<span class="brand-sub">SUSU SARJANA</span></span>
       </a>
-      <nav id="main-nav" class="main-nav" aria-label="Navigasi utama">
-        <button class="nav-link active" data-view="home">Dashboard</button>
-        <a class="nav-link" href="src/katalog.php">Katalog Menu</a>
-        <button class="nav-link" data-view="preorder">Pre-Order</button>
-        <button class="nav-link" data-view="orders" hidden>Pesanan</button>
-        <button class="nav-link" data-view="broadcast">Broadcast Promosi</button>
-        <a class="nav-link" href="src/pelanggan.php">Data Pelanggan</a>
-        <a class="nav-link" href="src/keluhan_admin.php">Keluhan &amp; Saran</a>
+      <nav id="main-nav" class="sidebar-nav" aria-label="Navigasi utama">
+        <button class="nav-link active" data-view="home" aria-current="page"><span class="menu-icon">⌂</span><span class="menu-label">Dashboard</span></button>
+        <a class="nav-link" href="src/katalog.php"><span class="menu-icon">▦</span><span class="menu-label">Katalog Menu</span></a>
+        <button class="nav-link" data-view="preorder" data-customer-nav><span class="menu-icon">◷</span><span class="menu-label">Pre-Order</span></button>
+        <button class="nav-link" data-view="orders"><span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M5 3.5h8v9H5zM2.5 5.5h1M2.5 8h1M2.5 10.5h1M7 6h4M7 8.5h4"/></svg></span><span class="menu-label">Pesanan Saya</span></button>
+        <a class="nav-link" data-customer-nav href="src/keluhan_form.php"><span class="menu-icon">☷</span><span class="menu-label">Kirim Masukan</span></a>
+        <button class="nav-link" data-view="broadcast" hidden><span class="menu-icon">✉</span><span class="menu-label">Broadcast Promosi</span></button>
+        <a class="nav-link" data-admin-nav href="src/pelanggan.php" hidden><span class="menu-icon">♙</span><span class="menu-label">Data Pelanggan</span></a>
+        <a class="nav-link" data-admin-nav href="src/keluhan_admin.php" hidden><span class="menu-icon">☷</span><span class="menu-label">Keluhan &amp; Saran</span></a>
       </nav>
-      <div class="account-actions">
-        <span id="account-label" class="account-label">Belum masuk</span>
-        <button id="logout-button" class="button button-outline button-small" hidden>Keluar</button>
-        <button id="login-shortcut" class="button button-dark button-small">Masuk</button>
+      <div class="sidebar-account">
+        <span id="account-label">Memeriksa sesi...</span>
+        <button id="logout-button" class="logout-button" hidden>Keluar</button>
+        <button id="login-shortcut" class="login-shortcut" hidden>Masuk</button>
       </div>
-    </header>
+    </aside>
 
     <main>
       <section id="home-view" class="view">
@@ -37,7 +40,7 @@
             <h1>Pesan lebih awal.<br><em>Nikmati tanpa antre.</em></h1>
             <p class="hero-description">Temukan menu SUNA, atur waktu pengambilan, dan pantau pesanan dalam satu tempat.</p>
             <div class="hero-actions">
-              <button id="hero-order-button" class="button button-light">Buat pre-order <span aria-hidden="true">↗</span></button>
+              <button id="hero-order-button" class="button button-light" data-customer-nav>Buat pre-order <span aria-hidden="true">↗</span></button>
               <button id="hero-login-button" class="button button-ghost">Masuk / daftar</button>
             </div>
             <div class="hero-meta"><span class="meta-line"></span> Layanan pelanggan SUNA · Data demo</div>
@@ -79,7 +82,7 @@
             </form>
             <form id="signup-form" class="auth-form" hidden>
               <label>Nama lengkap<input name="full_name" type="text" autocomplete="name" maxlength="100" placeholder="Nama kamu" required></label>
-              <label>Nomor WhatsApp<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+62 812 3456 7890" required></label>
+              <label>Nomor WhatsApp aktif<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="0812 3456 7890" required><small class="field-hint">Gunakan nomor HP yang terdaftar di WhatsApp, untuk notifikasi pesanan dan promo.</small></label>
               <label>Email<input name="email" type="email" autocomplete="email" placeholder="nama@email.com" required></label>
               <label>Kata sandi<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Minimal 8 karakter" required></label>
               <label class="checkbox-label"><input name="whatsapp_consent" type="checkbox"><span>Saya bersedia menerima promo SUNA melalui WhatsApp. Persetujuan ini opsional dan bisa dicabut kapan saja.</span></label>
@@ -114,17 +117,18 @@
               <button class="button button-dark button-wide" type="submit">Kirim pre-order <span>→</span></button>
             </form>
             <p id="preorder-feedback" class="form-feedback" aria-live="polite"></p>
-            <p class="form-note">Status pesanan bisa dilihat pada menu Pesanan setelah masuk.</p>
+            <p class="form-note">Status pesanan bisa dilihat pada menu Pesanan Saya setelah masuk.</p>
           </section>
         </div>
       </section>
 
       <section id="orders-view" class="view page-view" hidden>
         <div class="page-heading">
-          <p class="eyebrow">DASHBOARD ADMIN</p>
-          <h1>Kelola pre-order</h1>
-          <p>Perbarui status pesanan. Notifikasi WhatsApp membutuhkan template resmi yang sudah disetujui.</p>
+          <p id="orders-eyebrow" class="eyebrow">PESANAN SAYA</p>
+          <h1 id="orders-title">Pesanan Saya</h1>
+          <p id="orders-desc">Pantau status pre-order dan beri rating pelayanan setelah pesanan selesai.</p>
         </div>
+        <div id="orders-summary" class="access-notice" hidden></div>
         <div id="orders-list" class="orders-list"><p class="muted">Memuat pesanan...</p></div>
         <p id="orders-feedback" class="form-feedback" aria-live="polite"></p>
       </section>
@@ -133,7 +137,7 @@
         <div class="page-heading">
           <p class="eyebrow">DASHBOARD ADMIN</p>
           <h1>Broadcast promosi</h1>
-          <p>Kirim pesan lewat tautan wa.me hanya kepada pelanggan yang memberi persetujuan promo. Setiap pesan dibuka dan dikirim secara manual di WhatsApp.</p>
+          <p>Kirim template WhatsApp yang disetujui hanya kepada pelanggan yang memberi persetujuan promo.</p>
         </div>
         <div class="content-grid broadcast-grid">
           <section class="panel">
@@ -141,16 +145,14 @@
             <h2>Siapkan pesan</h2>
             <p id="broadcast-access-notice" class="access-notice">Masuk menggunakan akun admin untuk membuat dan melihat kampanye.</p>
             <form id="broadcast-form">
-              <label>Template pesan<select name="template_key" id="broadcast-template">
-                <option value="">Pilih template pesan</option>
-              </select></label>
-              <label>Pesan <span class="optional">(bisa diedit sebelum dibuat)</span><textarea name="broadcast_message" id="broadcast-message" rows="4" maxlength="1000" placeholder="Ketik pesan broadcast..."></textarea></label>
-              <label class="checkbox-label"><input name="confirm_optin" type="checkbox"><span>Saya yakin hanya pelanggan yang memberi persetujuan promo yang menerima pesan ini, dan setiap tautan akan dibuka serta dikirim secara manual lewat WhatsApp.</span></label>
-              <button class="button button-dark button-wide" type="submit">Buat kampanye & buat tautan WA <span>→</span></button>
+              <label>Nama template WhatsApp<input name="template_name" type="text" maxlength="100" placeholder="contoh: suna_promo_libur" required></label>
+              <label>Bahasa template<input name="template_language" type="text" maxlength="20" value="id" required></label>
+              <label>Parameter template <span class="optional">(opsional, pisahkan dengan koma sesuai urutan template)</span><input name="template_parameters" type="text" maxlength="500" placeholder="Nama pelanggan, promo, tanggal"></label>
+              <label class="checkbox-label"><input name="confirm_optin" type="checkbox" required><span>Saya memastikan konten sesuai template yang disetujui dan penerima sudah memberi persetujuan menerima promo.</span></label>
+              <button class="button button-dark button-wide" type="submit">Buat & kirim batch <span>→</span></button>
             </form>
             <p id="broadcast-feedback" class="form-feedback" aria-live="polite"></p>
-            <div id="broadcast-links" class="broadcast-links"></div>
-            <p class="form-note">Tidak ada Edge Function atau WhatsApp Business API. Setiap tautan dibuka di WhatsApp (Web / Desktop / seluler) dan harus dikirim secara manual. Tidak ada konfirmasi terkirim dari WhatsApp ke sistem.</p>
+            <p class="form-note">Pengiriman berjalan melalui Supabase Edge Function. Maksimal 50 penerima per batch; jalankan batch berikutnya sampai selesai. API key WhatsApp tidak disimpan di browser.</p>
           </section>
           <section class="panel campaign-panel">
             <div class="panel-heading"><div><p class="eyebrow">RIWAYAT</p><h2>Kampanye terakhir</h2></div><button id="reload-campaigns" class="text-button">Muat ulang ↻</button></div>
