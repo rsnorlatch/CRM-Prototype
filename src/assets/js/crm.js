@@ -1,5 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../config.js';
+import { normalizeWaPhone, isValidWaPhone, maskPhone, WA_PHONE_ERROR } from './phone.js';
+import { clearNavigationRole, getCachedNavigationRole, rememberNavigationRole } from './navigation-role.js';
 
 const ready = !SUPABASE_URL.includes('YOUR_PROJECT_ID')
   && !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_PUBLISHABLE_KEY');
@@ -12,9 +14,16 @@ const kindLabel = { complaint: 'Keluhan', suggestion: 'Saran' };
 const categoryLabel = { service: 'Pelayanan', menu: 'Rasa menu', cleanliness: 'Kebersihan', waiting_time: 'Waktu tunggu', other: 'Lainnya' };
 let session = null;
 let profile = null;
+let navigationRoleHint = null;
+let authReady = false;
+let profileRequest = null;
+let profileRequestUserId = null;
+let profileRequestId = 0;
+let authEventRevision = 0;
+let resolveAuthInitialization;
+const authInitialization = new Promise(resolve => { resolveAuthInitialization = resolve; });
 let customers = [];
 let complaints = [];
-let members = [];
 let menus = [];
 
 function feedback(selector, text, error = false) {
@@ -24,28 +33,33 @@ function feedback(selector, text, error = false) {
   element.classList.toggle('error', error);
 }
 
-function phoneE164(raw) {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
-  if (digits.startsWith('62')) return `+${digits}`;
-  return `+${digits}`;
-}
-
-function maskPhone(phone) {
-  if (!phone || phone.length < 8) return '—';
-  return `${phone.slice(0, 5)}****${phone.slice(-3)}`;
-}
+const adminOnlyPages = ['customers', 'complaints'];
 
 function updateNavigation() {
   const admin = profile?.role === 'admin';
-  $('#account-name').textContent = profile?.full_name || session?.user?.email || 'Belum masuk';
-  $('#logout-button').hidden = !session;
-  $$('[data-admin-link]').forEach(link => { link.hidden = !admin; });
+  const navigationRole = profile?.role || navigationRoleHint;
+  const navigationAdmin = navigationRole === 'admin';
+  const loggedIn = Boolean(session);
+  $('#account-name').textContent = profile?.full_name
+    || session?.user?.user_metadata?.full_name
+    || session?.user?.email
+    || (authReady ? 'Belum masuk' : 'Memeriksa sesi...');
+  $('#logout-button').hidden = !loggedIn;
+  $$('[data-admin-link]').forEach(link => { link.hidden = !navigationAdmin; });
+  $('[data-orders-link] .menu-label').textContent = navigationAdmin ? 'Pesanan & Rating' : 'Pesanan Saya';
+  $$('[data-customer-link]').forEach(link => { link.hidden = navigationAdmin || (loggedIn && !navigationRole); });
+  if (adminOnlyPages.includes(page)) {
+    $$('main > .toolbar, main > .table-wrap, main > .stats').forEach(element => { element.hidden = !admin; });
+  }
+  if (page === 'feedback') $('#my-feedback').hidden = !loggedIn;
   if (page === 'home') {
     const qr = new URLSearchParams(location.search).get('source') === 'qr';
     $('#qr-notice').hidden = !qr;
     $('#consent-form').hidden = !session;
-    if (session && profile) $('#consent-form').elements.whatsapp_consent.checked = profile.whatsapp_consent;
+    if (session && profile) {
+      $('#consent-form').elements.whatsapp_consent.checked = profile.whatsapp_consent;
+      $('#consent-form').elements.phone.value = profile.phone || '';
+    }
     if (qr) authMode('signup');
   }
 }
@@ -53,17 +67,65 @@ function updateNavigation() {
 async function loadProfile() {
   if (!session) {
     profile = null;
+    navigationRoleHint = null;
     updateNavigation();
     return;
   }
-  const { data, error } = await db.from('profiles')
-    .select('id, full_name, phone, whatsapp_consent, role')
-    .eq('id', session.user.id)
-    .single();
-  if (error) {
-    feedback('#auth-feedback', `Profil tidak dapat dimuat: ${error.message}`, true);
+  const userId = session.user.id;
+  if (profile?.id === userId) return;
+  if (profileRequestUserId === userId && profileRequest) return profileRequest;
+  navigationRoleHint = getCachedNavigationRole(userId);
+  updateNavigation();
+  const requestId = ++profileRequestId;
+  profileRequestUserId = userId;
+  const request = (async () => {
+    const { data, error } = await db.from('profiles')
+      .select('id, full_name, phone, whatsapp_consent, role')
+      .eq('id', userId)
+      .single();
+    if (session?.user?.id !== userId || requestId !== profileRequestId) return;
+    if (error) {
+      const target = page === 'customers'
+        ? '#customers-feedback'
+        : page === 'complaints' ? '#complaints-feedback' : '#auth-feedback';
+      feedback(target, `Profil tidak dapat dimuat: ${error.message}`, true);
+      profile = null;
+      navigationRoleHint = null;
+      clearNavigationRole(userId);
+    } else {
+      profile = data;
+      navigationRoleHint = data.role;
+      rememberNavigationRole(userId, data.role);
+    }
+    updateNavigation();
+  })();
+  profileRequest = request;
+  try {
+    await request;
+  } finally {
+    if (requestId === profileRequestId) {
+      profileRequest = null;
+      profileRequestUserId = null;
+    }
+  }
+}
+
+function setSession(nextSession) {
+  const previousUserId = session?.user?.id;
+  const nextUserId = nextSession?.user?.id;
+  if (previousUserId !== nextUserId) {
+    if (previousUserId) clearNavigationRole(previousUserId);
+    profileRequestId += 1;
+    profileRequest = null;
+    profileRequestUserId = null;
     profile = null;
-  } else profile = data;
+    navigationRoleHint = null;
+  }
+  session = nextSession;
+  authReady = true;
+  resolveAuthInitialization?.();
+  resolveAuthInitialization = null;
+  void loadProfile();
   updateNavigation();
 }
 
@@ -106,7 +168,7 @@ async function login(event) {
   });
   button.disabled = false;
   if (error) return feedback('#auth-feedback', error.message, true);
-  session = data.session;
+  setSession(data.session);
   await loadProfile();
   feedback('#auth-feedback', 'Berhasil masuk.');
 }
@@ -115,8 +177,8 @@ async function signup(event) {
   event.preventDefault();
   if (!db) return feedback('#auth-feedback', 'Isi URL dan publishable key Supabase di config.js.', true);
   const form = new FormData(event.currentTarget);
-  const phone = phoneE164(String(form.get('phone')).trim());
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return feedback('#auth-feedback', 'Masukkan nomor WhatsApp valid, misalnya +6281234567890.', true);
+  const phone = normalizeWaPhone(String(form.get('phone')).trim());
+  if (!isValidWaPhone(phone)) return feedback('#auth-feedback', WA_PHONE_ERROR, true);
   const button = $('button[type="submit"]', event.currentTarget);
   button.disabled = true;
   const { data, error } = await db.auth.signUp({
@@ -131,7 +193,7 @@ async function signup(event) {
   button.disabled = false;
   if (error) return feedback('#auth-feedback', error.message, true);
   if (data.session) {
-    session = data.session;
+    setSession(data.session);
     await loadProfile();
     feedback('#auth-feedback', 'Akun SUNA berhasil dibuat.');
   } else {
@@ -149,10 +211,6 @@ async function loadCustomers() {
     .order('created_at', { ascending: false }).limit(500);
   if (error) return feedback('#customers-feedback', `Data pelanggan gagal dimuat: ${error.message}`, true);
   customers = data;
-  const reg = await db.from('member_registrations').select('id, username, phone, pdp_consent, created_at')
-    .order('created_at', { ascending: false }).limit(500);
-  members = reg.error ? [] : reg.data;
-  if (reg.error) feedback('#customers-feedback', `Member QR gagal dimuat: ${reg.error.message}`, true);
   renderCustomers();
 }
 
@@ -160,17 +218,6 @@ function renderCustomers() {
   const term = $('#customer-search').value.trim().toLocaleLowerCase('id');
   const rows = customers.filter(customer =>
     `${customer.full_name} ${customer.email}`.toLocaleLowerCase('id').includes(term));
-  const memberBody = $('#member-rows');
-  const memberRows = members.filter(m => `${m.username} ${m.phone}`.toLocaleLowerCase('id').includes(term));
-  if (memberBody) {
-    memberBody.replaceChildren(...(memberRows.length ? memberRows.map(m => {
-      const tr = document.createElement('tr');
-      for (const v of [m.username, maskPhone(m.phone), m.pdp_consent ? 'Setuju' : '—', new Date(m.created_at).toLocaleDateString('id-ID')]) {
-        const td = document.createElement('td'); td.textContent = v; tr.append(td);
-      }
-      return tr;
-    }) : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="4" class="empty">Belum ada member QR.</td>' })]));
-  }
   const body = $('#customer-rows');
   if (!rows.length) {
     body.innerHTML = '<tr><td colspan="6" class="empty">Tidak ada pelanggan yang cocok.</td></tr>';
@@ -205,10 +252,10 @@ function renderCustomers() {
 async function editCustomer(customer) {
   const name = prompt('Nama pelanggan:', customer.full_name);
   if (name === null) return;
-  const phoneInput = prompt('Nomor WhatsApp (format +62):', customer.phone);
+  const phoneInput = prompt('Nomor HP aktif WhatsApp (contoh 0812 3456 7890):', customer.phone);
   if (phoneInput === null) return;
-  const phone = phoneE164(phoneInput.trim());
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return feedback('#customers-feedback', 'Nomor WhatsApp tidak valid.', true);
+  const phone = normalizeWaPhone(phoneInput.trim());
+  if (!isValidWaPhone(phone)) return feedback('#customers-feedback', WA_PHONE_ERROR, true);
   const consent = customer.whatsapp_consent
     ? !confirm('Pilih OK hanya jika pelanggan meminta berhenti menerima promosi WhatsApp.')
     : false;
@@ -223,40 +270,74 @@ async function editCustomer(customer) {
 async function updateConsent(event) {
   event.preventDefault();
   if (!requireLogin()) return;
-  const checkbox = event.currentTarget.elements.whatsapp_consent;
+  const form = event.currentTarget;
+  const phone = normalizeWaPhone(form.elements.phone.value);
+  if (!isValidWaPhone(phone)) return feedback('#auth-feedback', WA_PHONE_ERROR, true);
+  const consent = form.elements.whatsapp_consent.checked;
   const { error } = await db.from('profiles')
-    .update({ whatsapp_consent: checkbox.checked })
+    .update({ phone, whatsapp_consent: consent })
     .eq('id', session.user.id);
-  if (error) return feedback('#auth-feedback', `Preferensi promo gagal disimpan: ${error.message}`, true);
-  profile.whatsapp_consent = checkbox.checked;
-  feedback('#auth-feedback', 'Preferensi promo berhasil disimpan.');
+  if (error) return feedback('#auth-feedback', `Perubahan gagal disimpan: ${error.message}`, true);
+  profile.phone = phone;
+  profile.whatsapp_consent = consent;
+  form.elements.phone.value = phone;
+  feedback('#auth-feedback', 'Nomor WhatsApp dan preferensi promo berhasil disimpan.');
 }
 
 async function submitFeedback(event) {
   event.preventDefault();
+  if (!requireLogin()) return;
   const form = new FormData(event.currentTarget);
-  const rawPhone = String(form.get('sender_phone') || '').trim();
-  const phone = rawPhone ? phoneE164(rawPhone) : null;
-  if (phone && !/^\+[1-9]\d{7,14}$/.test(phone)) return feedback('#feedback-result', 'Nomor WhatsApp tidak valid (contoh: 081234567890).', true);
   const button = $('button[type="submit"]', event.currentTarget);
   button.disabled = true;
-  const { data, error } = await db.rpc('submit_feedback', {
-    p_kind: form.get('kind'),
-    p_category: form.get('category'),
-    p_message: String(form.get('message')).trim(),
-    p_name: String(form.get('sender_name') || '').trim() || null,
-    p_phone: phone,
+  const { error } = await db.from('complaints').insert({
+    customer_id: session.user.id,
+    kind: form.get('kind'),
+    category: form.get('category'),
+    message: String(form.get('message')).trim(),
   });
   button.disabled = false;
   if (error) return feedback('#feedback-result', `Masukan gagal dikirim: ${error.message}`, true);
   event.currentTarget.reset();
-  feedback('#feedback-result', `Masukan diterima dengan nomor tiket TK-${String(data).padStart(3, '0')}. Terima kasih.`);
+  feedback('#feedback-result', 'Masukan berhasil dikirim ke tim SUNA. Terima kasih.');
+  await loadMyFeedback();
+}
+
+async function loadMyFeedback() {
+  if (!session) return;
+  const body = $('#my-feedback-rows');
+  const { data, error } = await db.from('complaints')
+    .select('id, kind, category, message, status, created_at')
+    .eq('customer_id', session.user.id)
+    .order('created_at', { ascending: false }).limit(50);
+  if (error) {
+    body.innerHTML = '<tr><td colspan="4" class="empty">Riwayat gagal dimuat.</td></tr>';
+    return;
+  }
+  if (!data.length) {
+    body.innerHTML = '<tr><td colspan="4" class="empty">Belum ada masukan yang kamu kirim.</td></tr>';
+    return;
+  }
+  body.replaceChildren(...data.map(item => {
+    const row = document.createElement('tr');
+    for (const value of [
+      new Date(item.created_at).toLocaleString('id-ID'),
+      `${kindLabel[item.kind]} · ${categoryLabel[item.category]}`,
+      item.message,
+      statusLabel[item.status],
+    ]) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  }));
 }
 
 async function loadComplaints() {
   if (!requireAdmin('#complaints-feedback')) return;
   const { data, error } = await db.from('complaints')
-    .select('id, ticket_no, kind, category, message, pic, status, created_at, sender_name, sender_phone, profiles(full_name, phone)')
+    .select('id, kind, category, message, pic, status, created_at, profiles(full_name)')
     .order('created_at', { ascending: false }).limit(500);
   if (error) return feedback('#complaints-feedback', `Masukan gagal dimuat: ${error.message}`, true);
   complaints = data;
@@ -271,17 +352,14 @@ function renderComplaints() {
   const rows = complaints.filter(item => filter === 'all' || item.status === filter);
   const body = $('#complaint-rows');
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="8" class="empty">Belum ada masukan untuk filter ini.</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="empty">Belum ada masukan untuk filter ini.</td></tr>';
     return;
   }
   body.replaceChildren(...rows.map(item => {
     const row = document.createElement('tr');
-    const sender = item.profiles?.full_name || item.sender_name || 'Anonim';
-    const senderPhone = item.profiles?.phone || item.sender_phone;
     const values = [
-      `TK-${String(item.ticket_no).padStart(3, '0')}`,
       new Date(item.created_at).toLocaleString('id-ID'),
-      senderPhone ? `${sender} · ${maskPhone(senderPhone)}` : sender,
+      item.profiles?.full_name || 'Pelanggan',
       `${kindLabel[item.kind]} · ${categoryLabel[item.category]}`,
       item.message,
     ];
@@ -453,23 +531,29 @@ async function initialize() {
   $('#logout-button').addEventListener('click', async () => {
     const { error } = await db.auth.signOut();
     if (error) return alert(`Gagal keluar: ${error.message}`);
+    clearNavigationRole(session?.user?.id);
     session = null;
     profile = null;
+    navigationRoleHint = null;
     updateNavigation();
     location.href = 'index.php';
   });
+  const revisionAtSessionCheck = authEventRevision;
+  db.auth.onAuthStateChange((_event, nextSession) => {
+    const eventRevision = ++authEventRevision;
+    setTimeout(() => {
+      if (eventRevision === authEventRevision) setSession(nextSession);
+    }, 0);
+  });
   const { data: { session: initialSession }, error } = await db.auth.getSession();
   if (error) feedback('#auth-feedback', `Sesi gagal diperiksa: ${error.message}`, true);
-  session = initialSession;
+  if (authEventRevision === revisionAtSessionCheck) setSession(initialSession);
+  await authInitialization;
   await loadProfile();
-  if (page === 'feedback' && profile) $('#feedback-form').elements.sender_name.value = profile.full_name || '';
   if (page === 'customers') await loadCustomers();
   if (page === 'complaints') await loadComplaints();
   if (page === 'catalog') await loadMenus();
-  db.auth.onAuthStateChange((_event, nextSession) => {
-    session = nextSession;
-    loadProfile();
-  });
+  if (page === 'feedback') await loadMyFeedback();
 }
 
 initialize();

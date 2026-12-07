@@ -71,8 +71,6 @@ create table if not exists public.broadcast_campaigns (
   template_language text not null default 'id' check (template_language ~ '^[A-Za-z0-9_-]{1,20}$'),
   template_parameters jsonb not null default '[]'::jsonb
     check (jsonb_typeof(template_parameters) = 'array' and jsonb_array_length(template_parameters) <= 10),
-  message text not null default '',
-  scope text not null default 'all_opted_in',
   status text not null default 'queued' check (status in ('queued', 'processing', 'completed')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -250,9 +248,7 @@ $$;
 create or replace function public.create_broadcast_campaign(
   p_template_name text,
   p_template_language text default 'id',
-  p_template_parameters jsonb default '[]'::jsonb,
-  p_message text default '',
-  p_scope text default 'all_opted_in'
+  p_template_parameters jsonb default '[]'::jsonb
 )
 returns uuid
 language plpgsql
@@ -271,9 +267,6 @@ begin
      or jsonb_typeof(p_template_parameters) is distinct from 'array' then
     raise exception 'Template atau parameter tidak valid.';
   end if;
-  if trim(p_message) = '' then
-    raise exception 'Pesan broadcast tidak boleh kosong.';
-  end if;
   if jsonb_array_length(p_template_parameters) > 10
      or exists (
        select 1
@@ -285,11 +278,9 @@ begin
   end if;
 
   insert into public.broadcast_campaigns (
-    created_by, template_name, template_language, template_parameters,
-    message, scope
+    created_by, template_name, template_language, template_parameters
   )
-  values (v_admin_id, p_template_name, p_template_language, p_template_parameters,
-          p_message, p_scope)
+  values (v_admin_id, p_template_name, p_template_language, p_template_parameters)
   returning id into v_campaign_id;
 
   insert into public.broadcast_deliveries (campaign_id, profile_id)
@@ -438,9 +429,6 @@ grant insert, update, delete on public.menu_items to authenticated;
 grant update (status) on public.preorders to authenticated;
 grant insert, update (pic, status) on public.complaints to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
-grant all on all tables in schema public to service_role;
-grant usage, select on all sequences in schema public to service_role;
-grant execute on all functions in schema public to service_role;
 
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
@@ -450,8 +438,42 @@ revoke all on function public.create_broadcast_campaign(text, text, jsonb) from 
 revoke all on function public.claim_broadcast_batch(uuid, integer) from public, anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.create_preorder(jsonb, timestamptz, text) to authenticated;
-grant execute on function public.create_broadcast_campaign(text, text, jsonb, text, text) to authenticated;
+grant execute on function public.create_broadcast_campaign(text, text, jsonb) to authenticated;
 grant execute on function public.claim_broadcast_batch(uuid, integer) to service_role;
+
+-- Rating pelayanan: pelanggan menilai pre-order yang sudah selesai (1 rating per pesanan).
+create table if not exists public.service_ratings (
+  id uuid primary key default gen_random_uuid(),
+  preorder_id uuid not null unique references public.preorders (id) on delete cascade,
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  rating smallint not null check (rating between 1 and 5),
+  comment text check (comment is null or char_length(comment) <= 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists service_ratings_customer_idx on public.service_ratings (customer_id, created_at desc);
+
+-- Perbaikan: RLS pada complaints sebelumnya belum diaktifkan sehingga policy tidak berlaku.
+alter table public.complaints enable row level security;
+alter table public.service_ratings enable row level security;
+
+drop policy if exists "ratings_read_own_or_admin" on public.service_ratings;
+create policy "ratings_read_own_or_admin" on public.service_ratings
+for select to authenticated using (customer_id = (select auth.uid()) or (select public.is_admin()));
+
+drop policy if exists "ratings_customer_insert" on public.service_ratings;
+create policy "ratings_customer_insert" on public.service_ratings
+for insert to authenticated with check (
+  customer_id = (select auth.uid())
+  and exists (
+    select 1 from public.preorders p
+    where p.id = preorder_id
+      and p.customer_id = (select auth.uid())
+      and p.status = 'completed'
+  )
+);
+
+revoke all on public.service_ratings from anon, authenticated;
+grant select, insert on public.service_ratings to authenticated;
 
 -- Optional demo menu; change or delete these examples to match SUNA's real menu.
 insert into public.menu_items (name, description, price) values
@@ -462,57 +484,3 @@ on conflict (name) do nothing;
 
 -- After registering an account, promote the chosen account to admin in SQL Editor:
 -- update public.profiles set role = 'admin' where id = 'AUTH_USER_UUID';
-
--- =====================================================================
--- MERGE: fitur keluhan dari prototipe PHP/MySQL (nomor tiket TK-xxx, pengirim anonim + WA opsional)
--- =====================================================================
-alter table public.complaints add column if not exists ticket_no bigint generated always as identity;
-alter table public.complaints add column if not exists sender_name text;
-alter table public.complaints add column if not exists sender_phone text;
-alter table public.complaints drop constraint if exists complaints_sender_name_check;
-alter table public.complaints add constraint complaints_sender_name_check check (sender_name is null or char_length(sender_name) <= 60);
-alter table public.complaints drop constraint if exists complaints_sender_phone_check;
-alter table public.complaints add constraint complaints_sender_phone_check check (sender_phone is null or sender_phone ~ '^[+][1-9][0-9]{7,14}$');
-alter table public.complaints alter column customer_id drop not null;
-
-create or replace function public.submit_feedback(
-  p_kind text, p_category text, p_message text, p_name text default null, p_phone text default null)
-returns bigint language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := auth.uid(); v_name text := nullif(trim(p_name), ''); v_phone text := nullif(trim(p_phone), ''); v_no bigint;
-begin
-  if v_uid is not null then
-    select coalesce(v_name, p.full_name), coalesce(v_phone, p.phone) into v_name, v_phone from public.profiles p where p.id = v_uid;
-  end if;
-  insert into public.complaints (customer_id, kind, category, message, sender_name, sender_phone)
-  values (v_uid, p_kind, p_category, trim(p_message), v_name, v_phone) returning ticket_no into v_no;
-  return v_no;
-end $$;
-revoke all on function public.submit_feedback(text, text, text, text, text) from public;
-grant execute on function public.submit_feedback(text, text, text, text, text) to anon, authenticated;
-
--- =====================================================================
--- MERGE v2: pendaftaran member cepat via QR (dari pendaftaran_pelanggan.php) — tanpa email/password, wajib persetujuan PDP
--- =====================================================================
-create table if not exists public.member_registrations (
-  id uuid primary key default gen_random_uuid(),
-  username text not null check (char_length(username) between 3 and 50),
-  phone text not null unique check (phone ~ '^[+][1-9][0-9]{7,14}$'),
-  pdp_consent boolean not null check (pdp_consent = true),
-  source text not null default 'qr',
-  created_at timestamptz not null default now()
-);
-alter table public.member_registrations enable row level security;
-drop policy if exists "registrations_admin_read" on public.member_registrations;
-create policy "registrations_admin_read" on public.member_registrations
-  for select to authenticated using ((select public.is_admin()));
-revoke all on public.member_registrations from anon, authenticated;
-grant select on public.member_registrations to authenticated;
-
-create or replace function public.register_member(p_username text, p_phone text, p_consent boolean)
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  insert into public.member_registrations (username, phone, pdp_consent)
-  values (trim(p_username), trim(p_phone), p_consent);
-end $$;
-revoke all on function public.register_member(text, text, boolean) from public;
-grant execute on function public.register_member(text, text, boolean) to anon, authenticated;

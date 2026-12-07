@@ -2,8 +2,3 @@
 /.env
 .DS_Store
 Thumbs.db
-composer.lock
-config.js
-supabase/.temp/
-supabase/.branches/
-supabase/functions/.env

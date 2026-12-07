@@ -8,6 +8,7 @@ $currentPage = 'complaints';
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Keluhan &amp; Saran - SUNA CRM</title>
     <link rel="stylesheet" href="assets/css/pelanggan.css">
+    <script type="module" src="assets/js/navigation-hydration.js"></script>
     <script type="module" src="assets/js/crm.js"></script>
 </head>
 <body data-page="complaints">
@@ -32,8 +33,8 @@ $currentPage = 'complaints';
         <p id="complaints-feedback" class="feedback" aria-live="polite"></p>
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Tiket</th><th>Masuk</th><th>Pengirim</th><th>Jenis / kategori</th><th>Isi</th><th>PIC</th><th>Status</th><th>Aksi</th></tr></thead>
-                <tbody id="complaint-rows"><tr><td colspan="8" class="empty">Memuat masukan...</td></tr></tbody>
+                <thead><tr><th>Masuk</th><th>Pengirim</th><th>Jenis / kategori</th><th>Isi</th><th>PIC</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody id="complaint-rows"><tr><td colspan="7" class="empty">Memuat masukan...</td></tr></tbody>
             </table>
         </div>
     </main>
