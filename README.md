@@ -28,6 +28,8 @@ Prototipe CRM untuk worksheet P11 SUNA. Aplikasi menggunakan halaman PHP yang su
 
 4. Di pengaturan Auth Supabase, gunakan konfirmasi email untuk akun jika diinginkan. Jika konfirmasi email aktif, buka tautan email sebelum masuk.
 5. **Jalankan ulang `supabase/schema.sql`** agar tabel `service_ratings` (rating) dan perbaikan RLS tabel `complaints` ikut dibuat. Untuk perubahan SQL yang dijalankan sebelumnya, jalankan kembali `supabase/schema.sql`; perubahan kolom dan kebijakan baru memakai `IF NOT EXISTS` dan penyesuaian constraint yang dapat diulang. Perubahan data lama yang gagal memenuhi format nomor WhatsApp perlu diperbaiki terlebih dahulu.
+6. Untuk broadcast manual melalui tautan `wa.me`, jalankan `supabase/migrations/002_broadcast_wa_me_links.sql` setelah `schema.sql`.
+7. Jalankan migrasi `supabase/migrations/20261207121930_allow_admin_campaign_completion.sql` setelah migrasi 002 agar admin dapat menandai kampanye manual selesai.
 
 ## Menjalankan website
 
@@ -41,8 +43,8 @@ Buka `http://localhost:8000/` untuk beranda PHP atau `http://localhost:8000/inde
 
 ## WhatsApp
 
-Pengiriman nyata membutuhkan WhatsApp Business Platform, Edge Function `whatsapp`, secrets `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, dan `WHATSAPP_API_VERSION`, serta template WhatsApp yang telah disetujui. Ikuti petunjuk deployment di `supabase/functions/whatsapp/` dan gunakan template status pesanan yang menerima nama pelanggan serta status.
+Pembaruan status pesanan dan broadcast promosi menggunakan tautan `wa.me`. Tautan dibuka oleh admin, lalu pesan dikirim manual melalui WhatsApp; aplikasi tidak mengirim pesan otomatis atau menerima konfirmasi terkirim. Broadcast hanya membuat tautan untuk pelanggan yang menyetujui promo. Setelah semua pesan dikirim manual, admin dapat menandai kampanye selesai.
 
-Kampanye dijalankan dalam batch 50 penerima; lanjutkan batch melalui riwayat kampanye sampai selesai. Jangan kirim promosi tanpa persetujuan yang dapat dibuktikan. Gunakan data simulasi untuk tugas, demo, dan tangkapan layar; jangan tampilkan nomor WhatsApp pelanggan nyata.
+Gunakan data simulasi untuk tugas, demo, dan tangkapan layar; jangan tampilkan nomor WhatsApp pelanggan nyata.
 
 Menu awal, identitas, harga, dan persetujuan pada prototipe hanya data uji. Sesuaikan menu simulasi dengan menu SUNA sebelum demo.

@@ -12,6 +12,8 @@ let profileRequest = null;
 let profileRequestUserId = null;
 let profileRequestId = 0;
 let authEventRevision = 0;
+let resolveAuthInitialization;
+const authInitialization = new Promise(resolve => { resolveAuthInitialization = resolve; });
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const statusNames = {
   pending: 'Menunggu konfirmasi',
@@ -21,6 +23,10 @@ const statusNames = {
   completed: 'Selesai',
   cancelled: 'Dibatalkan',
 };
+const broadcastTemplates = [
+  { key: 'promo_weekend', name: 'Promo akhir minggu', text: 'Halo {{nama}}, jangan lewatkan promo akhir minggu di SUNA. Ayo cek menu terbaru dan pesan lebih awal!' },
+  { key: 'custom', name: 'Pesan khusus', text: '' },
+];
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -55,7 +61,10 @@ function setView(view) {
   updateRoleNavigation();
   if (view === 'preorder') loadMenu();
   if (view === 'orders') loadOrders();
-  if (view === 'broadcast') loadCampaigns();
+  if (view === 'broadcast') {
+    loadCampaigns();
+    renderTemplateSelect();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -93,6 +102,77 @@ function configureNavigation() {
   $('#reload-campaigns').addEventListener('click', loadCampaigns);
 }
 
+function waLink(phone, text) {
+  const normalizedPhone = normalizeWaPhone(phone);
+  if (!isValidWaPhone(normalizedPhone)) return null;
+  return `https://wa.me/${normalizedPhone.slice(1)}?text=${encodeURIComponent(text)}`;
+}
+
+function fillPlaceholders(text, profile) {
+  return text
+    .replace(/\{\{nama\}\}/g, profile.full_name || 'Pelanggan')
+    .replace(/\{\{telepon\}\}/g, profile.phone || '');
+}
+
+function addWhatsAppLinkActions(container, phone, text, feedbackTarget = '#orders-feedback') {
+  container.replaceChildren();
+  const link = waLink(phone, text);
+  if (!link) {
+    const notice = document.createElement('span');
+    notice.className = 'muted';
+    notice.textContent = 'Nomor WhatsApp pelanggan tidak tersedia atau tidak valid.';
+    container.append(notice);
+    return false;
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'wa-link-actions';
+  const open = document.createElement('a');
+  open.className = 'button button-dark button-small';
+  open.href = link;
+  open.target = '_blank';
+  open.rel = 'noopener noreferrer';
+  open.textContent = 'Buka WhatsApp';
+
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'button button-outline button-small';
+  copy.textContent = 'Salin tautan';
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      copy.textContent = 'Disalin';
+      setTimeout(() => { copy.textContent = 'Salin tautan'; }, 1200);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      message(feedbackTarget, `Tautan tidak dapat disalin: ${detail}`, true);
+    }
+  });
+
+  actions.append(open, copy);
+  container.append(actions);
+  return true;
+}
+
+function renderTemplateSelect() {
+  const select = $('#broadcast-template');
+  const textarea = $('#broadcast-message');
+  if (!select || !textarea) return;
+  select.replaceChildren();
+  for (const template of broadcastTemplates) {
+    const option = document.createElement('option');
+    option.value = template.key;
+    option.textContent = template.name;
+    select.append(option);
+  }
+  select.value = broadcastTemplates[0].key;
+  textarea.value = broadcastTemplates[0].text;
+  select.onchange = () => {
+    const template = broadcastTemplates.find(item => item.key === select.value);
+    textarea.value = template?.text || '';
+  };
+}
+
 function setSession(session) {
   const previousUserId = state.user?.id;
   const nextUser = session?.user ?? null;
@@ -106,6 +186,8 @@ function setSession(session) {
   }
   state.user = nextUser;
   state.authReady = true;
+  resolveAuthInitialization?.();
+  resolveAuthInitialization = null;
   state.navigationRoleHint = nextUser ? getCachedNavigationRole(nextUser.id) : null;
   updateAccount();
   if (state.user) {
@@ -143,7 +225,7 @@ function updateRoleNavigation() {
   $('#orders-eyebrow').textContent = admin ? 'DASHBOARD ADMIN' : 'PESANAN SAYA';
   $('#orders-title').textContent = admin ? 'Kelola pre-order & rating' : 'Pesanan Saya';
   $('#orders-desc').textContent = admin
-    ? 'Perbarui status pesanan dan lihat penilaian pelayanan dari pelanggan. Notifikasi WhatsApp membutuhkan template resmi yang sudah disetujui.'
+    ? 'Perbarui status pesanan, lihat penilaian pelayanan, dan siapkan tautan WhatsApp untuk dikirim manual.'
     : 'Pantau status pre-order dan beri rating pelayanan setelah pesanan selesai.';
   $('#preorder-form').hidden = !loggedIn || !supabase;
   $('#preorder-access-notice').hidden = loggedIn && Boolean(supabase);
@@ -577,100 +659,144 @@ function renderAdminOrder(order) {
     select.append(option);
   }
   selectLabel.append(select);
-  const templateLabel = document.createElement('label');
-  templateLabel.textContent = 'Template WA (opsional)';
-  const template = document.createElement('input');
-  template.type = 'text';
-  template.placeholder = 'suna_order_update';
-  template.pattern = '[a-zA-Z0-9_]+';
-  templateLabel.append(template);
   const save = document.createElement('button');
   save.type = 'button';
   save.className = 'button button-dark';
   save.textContent = 'Simpan status';
-  save.addEventListener('click', () => updateOrder(order, select.value, template.value.trim(), save));
-  controls.append(selectLabel, templateLabel, save);
+  save.addEventListener('click', () => updateOrder(order, select.value, save));
+  const actions = document.createElement('div');
+  actions.className = 'order-admin-actions';
+  actions.append(save);
+  const waActions = document.createElement('div');
+  waActions.className = 'order-whatsapp-actions';
+  waActions.id = `wa-link-${order.id}`;
+  actions.append(waActions);
+  controls.append(selectLabel, actions);
   article.append(controls);
   return article;
 }
 
-async function updateOrder(order, status, templateName, button) {
+async function updateOrder(order, status, button) {
   button.disabled = true;
   const { error } = await supabase.from('preorders').update({ status }).eq('id', order.id);
   button.disabled = false;
   if (error) return message('#orders-feedback', `Status gagal disimpan: ${error.message}`, true);
-  message('#orders-feedback', `Status pesanan ${order.id} tersimpan.`);
-  if (templateName) {
-    const { error: sendError } = await supabase.functions.invoke('whatsapp', {
-      body: { action: 'order_status', order_id: order.id, template_name: templateName, template_language: 'id' },
-    });
-    if (sendError) message('#orders-feedback', `Status tersimpan, tetapi notifikasi WhatsApp gagal: ${sendError.message}`, true);
-    else message('#orders-feedback', 'Status tersimpan dan notifikasi WhatsApp berhasil dikirim.');
+  await loadOrders();
+  const customerName = order.profiles?.full_name || 'Pelanggan';
+  const statusLabel = statusNames[status] || status;
+  const text = `Halo ${customerName}, pesanan kamu di SUNA (No ${order.id}) sudah ${statusLabel}.`;
+  const container = $(`#wa-link-${order.id}`);
+  if (!container || !addWhatsAppLinkActions(container, order.profiles?.phone, text)) {
+    return message('#orders-feedback', 'Status pesanan tersimpan, tetapi tautan WhatsApp tidak dapat dibuat.', true);
   }
-  loadOrders();
+  message('#orders-feedback', 'Status tersimpan. Tautan WhatsApp siap dibuka atau disalin; pesan harus dikirim manual.');
 }
 
 async function submitBroadcast(event) {
   event.preventDefault();
   if (!supabase || state.profile?.role !== 'admin') return showToast('Fitur ini hanya tersedia untuk admin.', true);
-  const form = new FormData(event.currentTarget);
-  const templateName = String(form.get('template_name')).trim();
-  const language = String(form.get('template_language')).trim();
-  const parameters = String(form.get('template_parameters')).trim()
-    ? String(form.get('template_parameters')).split(',').map(value => value.trim())
-    : [];
-  const button = $('button[type="submit"]', event.currentTarget);
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  const templateKey = String(form.get('template_key') || 'custom').trim();
+  const broadcastMessage = String(form.get('broadcast_message') || '').trim();
+  if (!broadcastMessage) return message('#broadcast-feedback', 'Pesan broadcast tidak boleh kosong.', true);
+  if (form.get('confirm_optin') !== 'on') return message('#broadcast-feedback', 'Pastikan penerima sudah menyetujui promo.', true);
+
+  const button = $('button[type="submit"]', formElement);
   button.disabled = true;
   message('#broadcast-feedback', 'Membuat kampanye...');
-  const { data: campaignId, error } = await supabase.rpc('create_broadcast_campaign', {
-    p_template_name: templateName,
-    p_template_language: language,
-    p_template_parameters: parameters,
+  const { error } = await supabase.rpc('create_broadcast_campaign', {
+    p_template_name: templateKey || 'custom',
+    p_template_language: 'id',
+    p_template_parameters: [],
+    p_message: broadcastMessage,
+    p_scope: 'all_opted_in',
   });
   if (error) {
     button.disabled = false;
-    return message('#broadcast-feedback', `Kampanye gagal dibuat: ${error.message}`, true);
+    return message('#broadcast-feedback', `Gagal membuat kampanye: ${error.message}`, true);
   }
-  await sendCampaignBatch(campaignId, button);
-  event.currentTarget.reset();
-  $('input[name="template_language"]', event.currentTarget).value = 'id';
+
+  const { data: recipients, error: recipientsError } = await supabase.from('profiles')
+    .select('id, full_name, phone')
+    .eq('whatsapp_consent', true)
+    .not('phone', 'is', null);
+  if (recipientsError) {
+    button.disabled = false;
+    return message('#broadcast-feedback', `Kampanye tersimpan, tetapi penerima gagal dimuat: ${recipientsError.message}`, true);
+  }
+
+  const validRecipients = (recipients || []).filter(profile => isValidWaPhone(normalizeWaPhone(profile.phone)));
+  if (!validRecipients.length) {
+    button.disabled = false;
+    return message('#broadcast-feedback', 'Tidak ada pelanggan yang menyetujui promo dengan nomor WhatsApp valid.', true);
+  }
+
+  renderBroadcastLinks(validRecipients, broadcastMessage);
+  formElement.reset();
+  renderTemplateSelect();
+  message('#broadcast-feedback', `${validRecipients.length} tautan siap dibuka. Kirim setiap pesan secara manual di WhatsApp.`);
   await loadCampaigns();
-}
-
-async function sendCampaignBatch(campaignId, button) {
-  button.disabled = true;
-  message('#broadcast-feedback', 'Mengirim batch WhatsApp...');
-  const { data, error } = await supabase.functions.invoke('whatsapp', {
-    body: { action: 'broadcast', campaign_id: campaignId },
-  });
   button.disabled = false;
-  if (error) {
-    message('#broadcast-feedback', `Kampanye tercatat, tetapi batch gagal dikirim: ${error.message}. Kamu dapat mencoba lagi dari riwayat.`, true);
-    return;
-  }
-  const summary = `Batch selesai: ${data.sent} terkirim, ${data.failed} gagal. ${data.remaining} penerima masih menunggu.`;
-  message('#broadcast-feedback', summary);
-  if (data.remaining > 0) addNextBatchButton(campaignId);
 }
 
-function addNextBatchButton(campaignId) {
-  const feedback = $('#broadcast-feedback');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'button button-outline button-small';
-  button.textContent = 'Kirim batch berikutnya';
-  button.addEventListener('click', () => {
-    button.remove();
-    sendCampaignBatch(campaignId, button);
-  });
-  feedback.append(' ', button);
+function renderBroadcastLinks(recipients, broadcastMessage) {
+  const container = $('#broadcast-links');
+  container.replaceChildren();
+  if (!recipients.length) return;
+
+  const perPage = 20;
+  let currentPage = 0;
+  function renderPage() {
+    const start = currentPage * perPage;
+    const pageRecipients = recipients.slice(start, start + perPage);
+    const info = document.createElement('p');
+    info.className = 'muted';
+    info.textContent = `Halaman ${currentPage + 1} dari ${Math.ceil(recipients.length / perPage)}`;
+    container.append(info);
+
+    for (const profile of pageRecipients) {
+      const personalizedMessage = fillPlaceholders(broadcastMessage, profile);
+      const row = document.createElement('div');
+      row.className = 'broadcast-link-row';
+      const details = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = profile.full_name || 'Pelanggan';
+      const phone = document.createElement('span');
+      phone.className = 'muted';
+      phone.textContent = maskPhone(profile.phone);
+      const preview = document.createElement('span');
+      preview.className = 'muted';
+      preview.textContent = personalizedMessage.slice(0, 60) + (personalizedMessage.length > 60 ? '…' : '');
+      details.append(name, phone, preview);
+      const actions = document.createElement('div');
+      actions.className = 'broadcast-link-actions';
+      addWhatsAppLinkActions(actions, profile.phone, personalizedMessage, '#broadcast-feedback');
+      row.append(details, actions);
+      container.append(row);
+    }
+
+    if (start + perPage < recipients.length) {
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'button button-outline button-small';
+      next.textContent = 'Lihat penerima selanjutnya';
+      next.addEventListener('click', () => {
+        container.replaceChildren();
+        currentPage += 1;
+        renderPage();
+      });
+      container.append(next);
+    }
+  }
+  renderPage();
 }
 
 async function loadCampaigns() {
   if (!supabase || state.profile?.role !== 'admin') return;
   const list = $('#campaign-list');
   const { data, error } = await supabase.from('broadcast_campaigns')
-    .select('id, template_name, template_language, status, created_at')
+    .select('id, template_name, message, status, created_at')
     .order('created_at', { ascending: false })
     .limit(10);
   if (error) {
@@ -685,20 +811,49 @@ async function loadCampaigns() {
     const row = document.createElement('div');
     row.className = 'campaign-row';
     const title = document.createElement('strong');
-    title.textContent = campaign.template_name;
+    title.textContent = campaign.template_name || 'Pesan khusus';
+    const preview = campaign.message ? campaign.message.slice(0, 60) + (campaign.message.length > 60 ? '…' : '') : '';
     const detail = document.createElement('p');
-    detail.textContent = `${campaign.status} · ${campaign.template_language} · ${new Date(campaign.created_at).toLocaleString('id-ID')}`;
+    detail.textContent = `${campaign.status} · ${preview ? `"${preview}"` : 'Pesan kampanye lama tidak tersimpan'} · ${new Date(campaign.created_at).toLocaleString('id-ID')}`;
     row.append(title, detail);
-    if (campaign.status !== 'completed') {
-      const resume = document.createElement('button');
-      resume.type = 'button';
-      resume.className = 'button button-outline';
-      resume.textContent = 'Lanjutkan batch';
-      resume.addEventListener('click', () => sendCampaignBatch(campaign.id, resume));
-      row.append(resume);
+    if (campaign.status !== 'completed' && campaign.message) {
+      const reopen = document.createElement('button');
+      reopen.type = 'button';
+      reopen.className = 'button button-outline';
+      reopen.textContent = 'Buka tautan kampanye';
+      reopen.addEventListener('click', async () => {
+        reopen.disabled = true;
+        const { data: recipients, error: recipientsError } = await supabase.from('profiles')
+          .select('id, full_name, phone')
+          .eq('whatsapp_consent', true)
+          .not('phone', 'is', null);
+        reopen.disabled = false;
+        if (recipientsError) return message('#broadcast-feedback', `Penerima gagal dimuat: ${recipientsError.message}`, true);
+        const validRecipients = (recipients || []).filter(profile => isValidWaPhone(normalizeWaPhone(profile.phone)));
+        renderBroadcastLinks(validRecipients, campaign.message);
+        message('#broadcast-feedback', `${validRecipients.length} tautan siap dibuka. Kirim setiap pesan secara manual di WhatsApp.`);
+      });
+      row.append(reopen);
+
+      const complete = document.createElement('button');
+      complete.type = 'button';
+      complete.className = 'button button-dark';
+      complete.textContent = 'Tandai selesai';
+      complete.addEventListener('click', () => markCampaignComplete(campaign.id, complete));
+      row.append(complete);
     }
     return row;
   }));
+}
+
+async function markCampaignComplete(campaignId, button) {
+  button.disabled = true;
+  const { error } = await supabase.from('broadcast_campaigns')
+    .update({ status: 'completed' }).eq('id', campaignId);
+  button.disabled = false;
+  if (error) return message('#broadcast-feedback', `Kampanye gagal ditandai selesai: ${error.message}`, true);
+  message('#broadcast-feedback', 'Kampanye ditandai selesai.');
+  await loadCampaigns();
 }
 
 function attachForms() {
@@ -739,6 +894,8 @@ async function initialize() {
   const { data: { session }, error } = await supabase.auth.getSession();
   if (error) showToast(`Sesi gagal diperiksa: ${error.message}`, true);
   if (authEventRevision === revisionAtSessionCheck) setSession(session);
+  await authInitialization;
+  await loadProfile();
   const queryView = new URLSearchParams(window.location.search).get('view');
   const requestedView = views.includes(queryView) ? queryView : window.location.hash.slice(1);
   if (views.includes(requestedView)) setView(requestedView);
