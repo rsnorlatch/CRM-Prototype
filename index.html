@@ -137,7 +137,7 @@
         <div class="page-heading">
           <p class="eyebrow">DASHBOARD ADMIN</p>
           <h1>Broadcast promosi</h1>
-          <p>Kirim template WhatsApp yang disetujui hanya kepada pelanggan yang memberi persetujuan promo.</p>
+          <p>Buat tautan pesan WhatsApp untuk pelanggan yang menyetujui promo. Pesan dibuka dan dikirim secara manual.</p>
         </div>
         <div class="content-grid broadcast-grid">
           <section class="panel">
@@ -145,14 +145,14 @@
             <h2>Siapkan pesan</h2>
             <p id="broadcast-access-notice" class="access-notice">Masuk menggunakan akun admin untuk membuat dan melihat kampanye.</p>
             <form id="broadcast-form">
-              <label>Nama template WhatsApp<input name="template_name" type="text" maxlength="100" placeholder="contoh: suna_promo_libur" required></label>
-              <label>Bahasa template<input name="template_language" type="text" maxlength="20" value="id" required></label>
-              <label>Parameter template <span class="optional">(opsional, pisahkan dengan koma sesuai urutan template)</span><input name="template_parameters" type="text" maxlength="500" placeholder="Nama pelanggan, promo, tanggal"></label>
-              <label class="checkbox-label"><input name="confirm_optin" type="checkbox" required><span>Saya memastikan konten sesuai template yang disetujui dan penerima sudah memberi persetujuan menerima promo.</span></label>
-              <button class="button button-dark button-wide" type="submit">Buat & kirim batch <span>→</span></button>
+              <label>Template pesan<select name="template_key" id="broadcast-template"></select></label>
+              <label>Pesan <span class="optional">(bisa diedit sebelum dibuat; gunakan {{nama}} untuk personalisasi)</span><textarea name="broadcast_message" id="broadcast-message" rows="4" maxlength="1000" placeholder="Ketik pesan broadcast..." required></textarea></label>
+              <label class="checkbox-label"><input name="confirm_optin" type="checkbox" required><span>Saya memastikan hanya pelanggan yang menyetujui promo yang menerima tautan ini. Pesan akan dikirim manual lewat WhatsApp.</span></label>
+              <button class="button button-dark button-wide" type="submit">Buat kampanye & tautan WA <span>→</span></button>
             </form>
             <p id="broadcast-feedback" class="form-feedback" aria-live="polite"></p>
-            <p class="form-note">Pengiriman berjalan melalui Supabase Edge Function. Maksimal 50 penerima per batch; jalankan batch berikutnya sampai selesai. API key WhatsApp tidak disimpan di browser.</p>
+            <div id="broadcast-links" class="broadcast-links"></div>
+            <p class="form-note">Setiap tautan membuka WhatsApp dengan pesan terisi; tekan kirim secara manual. Sistem tidak menerima konfirmasi pengiriman dari WhatsApp.</p>
           </section>
           <section class="panel campaign-panel">
             <div class="panel-heading"><div><p class="eyebrow">RIWAYAT</p><h2>Kampanye terakhir</h2></div><button id="reload-campaigns" class="text-button">Muat ulang ↻</button></div>

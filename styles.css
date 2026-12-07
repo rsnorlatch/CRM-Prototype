@@ -117,14 +117,29 @@ textarea { resize: vertical; }
 .order-items { margin-top: 12px !important; border-top: 1px solid var(--line); padding-top: 11px; }
 .status-pill { display: inline-block; padding: 5px 9px; border-radius: 18px; color: var(--blue-dark); background: #e7edff; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .status-pill.cancelled { color: #8c4a43; background: #f5e9e6; }
-.order-admin-controls { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; margin-top: 13px; }
-.order-admin-controls label { flex: 1 1 145px; }
+.order-admin-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 12px; margin-top: 15px; }
+.order-admin-controls label { min-width: 0; gap: 7px; }
+.order-admin-controls select { width: 100%; min-height: 35px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; outline: none; color: var(--ink); background: #fff; font-size: 10px; }
+.order-admin-controls select:focus-visible { border-color: var(--blue); box-shadow: 0 0 0 3px #2457ff14; }
+.order-admin-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.order-whatsapp-actions { display: flex; }
 .order-admin-controls .button { min-height: 35px; padding: 0 11px; font-size: 10px; }
+.order-admin-actions .wa-link-actions .button { min-height: 35px; padding: 0 11px; font-size: 10px; }
+.order-admin-actions .wa-link-actions .button-outline { border-color: var(--line); color: var(--blue); background: #fff; }
+.order-admin-actions .wa-link-actions a { text-decoration: none; }
 .campaign-row { padding: 13px 0; border-bottom: 1px solid var(--line); }
 .campaign-row:first-child { border-top: 1px solid var(--line); }
 .campaign-row strong { color: var(--ink); font-size: 11px; }
 .campaign-row p { margin: 5px 0 0; color: var(--muted); font-size: 9px; line-height: 1.7; }
 .campaign-row .button { min-height: 32px; margin-top: 8px; padding: 0 10px; font-size: 9px; }
+.broadcast-links { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.broadcast-link-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.broadcast-link-row:first-child { border-top: 1px solid var(--line); }
+.broadcast-link-row > div:first-child { display: grid; min-width: 0; gap: 3px; }
+.broadcast-link-row strong { color: var(--ink); font-size: 11px; font-weight: 650; }
+.broadcast-link-row .muted { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.broadcast-link-actions, .wa-link-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 6px; }
+.broadcast-link-actions .button, .wa-link-actions .button { min-height: 30px; padding: 0 9px; font-size: 9px; }
 footer { min-height: 70px; display: flex; align-items: center; gap: 10px; padding: 12px 25px; color: var(--ink); background: var(--page); font-size: 9px; font-weight: 700; letter-spacing: .1em; }
 .footer-logo { width: 32px; height: 32px; border: 1px solid var(--blue); border-radius: 50%; object-fit: cover; background: #fff; }
 .footer-note { margin-left: auto; color: var(--muted); font-size: 9px; font-weight: 400; letter-spacing: 0; }
@@ -153,6 +168,10 @@ footer { min-height: 70px; display: flex; align-items: center; gap: 10px; paddin
   .auth-card, .panel { padding: 20px; }
   .order-card { padding: 17px; }
   .order-card-head { flex-direction: column; }
+  .order-admin-controls { grid-template-columns: minmax(0, 1fr); }
+  .order-admin-actions, .order-admin-actions .wa-link-actions { width: 100%; }
+  .order-admin-actions > .button, .order-admin-actions .wa-link-actions .button { flex: 1 1 auto; }
+  .order-whatsapp-actions { flex: 1 1 100%; }
 }
 
 /* Rating pelayanan & POV pelanggan */
